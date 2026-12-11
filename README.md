@@ -117,15 +117,14 @@ Run it as root on the Proxmox host. Each run checks all containers once and exit
 
 `systemd/updater.service` runs the updater once (as root, from `/root/Updater`); `systemd/updater.timer`
 starts it every day at 00:00 plus a random delay up to 15 minutes, and once at boot if a run was missed.
-A new run never starts while the previous one is still going. If the updater is not in `/root/Updater`,
-change `WorkingDirectory=` in the service first.
+A new run never starts while the previous one is still going.
+
+Install or update them with one command (as root, after the dependency script and with `.env` filled in).
+It runs `bun install`, writes the units with the real paths of the repo and of `bun`, reloads systemd,
+checks the units, enables the timer at boot and restarts it. Run it again after every update of the repo.
 
 ```bash
-cp systemd/updater.service systemd/updater.timer /etc/systemd/system/
-```
-
-```bash
-systemctl daemon-reload && systemctl enable --now updater.timer
+bash scripts/setup_systemd.sh
 ```
 
 Useful commands:

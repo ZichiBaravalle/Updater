@@ -8,6 +8,7 @@ run as root on the Proxmox host. Full behavior, config format and env vars: `REA
 - `index.ts`: the whole updater (Zod schemas → release-notes analysis → helpers → `updateContainer` → main loop)
 - `scripts/check_dependencies_root.sh`: installs host dependencies when running as root (Proxmox has no `sudo`)
 - `scripts/check_dependencies_normal_user.sh`: old version for a sudo user, kept for reference
+- `scripts/setup_systemd.sh`: installs/updates `systemd/` units in /etc/systemd/system with the real repo and bun paths, restarts the timer
 - `scripts/test-ai.ts`: runs `breakingMatch` + `aiVerdict` on fake release notes (real Workers AI calls); `index.ts` runs its main loop only when executed directly
 - `db.sqlite` (created at runtime next to `index.ts`): errors already sent to Slack (`errors`) and AI answers per release (`decisions`)
 
@@ -29,7 +30,7 @@ run as root on the Proxmox host. Full behavior, config format and env vars: `REA
 
 - Tested on the Proxmox lab (pve-acer, CT 102-104): update, block on release notes, rollback. The "v" tag prefix fix (0.2.1) is not tested there yet.
 - `systemd/updater.service` (oneshot, root, `/root/Updater`, `/usr/local/bin/bun`) + `systemd/updater.timer` (daily):
-  install steps in README. Not yet installed on any host.
+  installed by `scripts/setup_systemd.sh`. Not yet installed on any host.
 - Release notes are judged by Cloudflare Workers AI (`aiVerdict`, REST API + JSON mode), free tier: keep calls rare
   (regex first, answers cached per release in the `decisions` table). Gemini was dropped: its free tier is not available for the project.
 
