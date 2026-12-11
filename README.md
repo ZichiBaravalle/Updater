@@ -1,4 +1,4 @@
-# updater (v0.1)
+# updater
 
 Automatic updater for Docker Compose apps running inside Proxmox LXC containers.
 
@@ -8,7 +8,9 @@ one release at a time, only when the release notes say the update is safe. If th
 not start or fails the health check, it rolls back the compose file and the database.
 Everything that needs a human goes to Slack.
 
-> Status: first prototype. Tested on a Proxmox lab (update, block on release notes, rollback); not yet in production.
+> Status: tested end to end on a Proxmox lab (3 LXC containers, run by the systemd service): successful update,
+> block on release notes, update followed by a block, rollback after a failed health check, GitHub `v` tag
+> with a Docker tag without `v`. Not yet in production.
 
 ## How it works
 
@@ -167,9 +169,11 @@ Workers AI is free up to 10,000 neurons per day (reset at 00:00 UTC); one call w
 uses roughly 100-150 neurons. The model is called only when the regex finds nothing, and at most once per
 release thanks to the `decisions` table in `db.sqlite`. To ask again for a release, delete its row there.
 
-## Known limitations (v0.1)
+## Known limitations
 
 - LXC containers only (no QEMU VMs), one compose service per container config.
 - Docker Hub only: image names with a registry host or port are not supported.
 - The AI answer is a yes/no with a reason, not a calibrated probability: when in doubt it is told to answer unsafe.
 - `db.sqlite` holds the notification state and the AI answers: keep it between runs.
+- Errors without a release tag share the key `unknown` per container, so after the first one, other tag-less
+  errors of that container are not sent until its row is deleted from the `errors` table.

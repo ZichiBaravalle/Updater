@@ -1,5 +1,5 @@
 /*
- * Docker Compose updater (v0.1)
+ * Docker Compose updater (version: see the git tags)
  *
  * Runs on the Proxmox host as root (it needs `pct`). For every running LXC container:
  *  1. reads the updater config (CONFIG_FILE) inside the container

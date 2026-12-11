@@ -1,12 +1,12 @@
 # updater: project context
 
-Automatic updater (v0.1) for Docker Compose apps in Proxmox LXC containers. Single script `index.ts`,
+Automatic updater for Docker Compose apps in Proxmox LXC containers. Single script `index.ts`,
 run as root on the Proxmox host. Full behavior, config format and env vars: `README.md`.
 
 ## Files
 
 - `index.ts`: the whole updater (Zod schemas → release-notes analysis → helpers → `updateContainer` → main loop)
-- `scripts/check_dependencies_root.sh`: installs host dependencies when running as root (Proxmox has no `sudo`)
+- `scripts/check_dependencies_root.sh`: installs host dependencies as root (Proxmox has no `sudo`): curl, unzip, gh, bun
 - `scripts/check_dependencies_normal_user.sh`: old version for a sudo user, kept for reference
 - `scripts/setup_systemd.sh`: installs/updates `systemd/` units in /etc/systemd/system with the real repo and bun paths, restarts the timer
 - `scripts/test-ai.ts`: runs `breakingMatch` + `aiVerdict` on fake release notes (real Workers AI calls); `index.ts` runs its main loop only when executed directly
@@ -28,9 +28,10 @@ run as root on the Proxmox host. Full behavior, config format and env vars: `REA
 
 ## Status / next steps
 
-- Tested on the Proxmox lab (pve-acer, CT 102-104): update, block on release notes, rollback. The "v" tag prefix fix (0.2.1) is not tested there yet.
+- Tested on the Proxmox lab (pve-acer, CT 102 Directus, 103 Uptime Kuma, 104 Vaultwarden) through the systemd service:
+  update, block on release notes, update + block, rollback, GitHub "v" tag vs Docker tag. Not yet in production.
 - `systemd/updater.service` (oneshot, root, `/root/Updater`, `/usr/local/bin/bun`) + `systemd/updater.timer` (daily):
-  installed by `scripts/setup_systemd.sh`. Not yet installed on any host.
+  installed by `scripts/setup_systemd.sh`. Installed on the lab (pve-acer), timer enabled: it runs every night on the test containers.
 - Release notes are judged by Cloudflare Workers AI (`aiVerdict`, REST API + JSON mode), free tier: keep calls rare
   (regex first, answers cached per release in the `decisions` table). Gemini was dropped: its free tier is not available for the project.
 
