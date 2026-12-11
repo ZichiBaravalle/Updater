@@ -1,0 +1,9 @@
+{
+  "repo": {
+    "name": "directus/directus",
+    "health": { "port": 8055, "path": "/server/ping" },
+    "compose": { "service_name": "directus" },
+    "db": { "type": "sqlite", "needsDump": true, "file": "/srv/directus/database/database.sqlite" }
+  },
+  "active": true
+}

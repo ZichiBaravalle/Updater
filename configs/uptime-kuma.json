@@ -1,0 +1,9 @@
+{
+  "repo": {
+    "name": "louislam/uptime-kuma",
+    "health": { "port": 3001, "path": "/api/entry-page" },
+    "compose": { "service_name": "uptime-kuma" },
+    "db": { "type": "sqlite", "needsDump": false, "file": "/srv/uptime-kuma/data/kuma.db" }
+  },
+  "active": true
+}

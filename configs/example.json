@@ -1,0 +1,18 @@
+{
+   "repo": {
+      "name": "string",
+      "health": {
+         "port": "number",
+         "path": "string"
+      },
+      "compose": {
+         "service_name": "string"
+      },
+      "db": {
+         "type": "sqlite",
+         "needsDump": "boolean",
+         "file": "string"
+      }
+   },
+   "active": "boolean"
+}

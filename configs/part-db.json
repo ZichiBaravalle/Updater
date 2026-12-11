@@ -1,0 +1,9 @@
+{
+  "repo": {
+    "name": "Part-DB/Part-DB-server",
+    "health": { "port": 80, "path": "/en/login" },
+    "compose": { "service_name": "partdb" },
+    "db": { "type": "sqlite", "needsDump": false, "file": "/srv/partdb/db/app.db" }
+  },
+  "active": true
+}

@@ -1,0 +1,9 @@
+{
+  "repo": {
+    "name": "dani-garcia/vaultwarden",
+    "health": { "port": 80, "path": "/alive" },
+    "compose": { "service_name": "vaultwarden" },
+    "db": { "type": "sqlite", "needsDump": false, "file": "/srv/vaultwarden/data/db.sqlite3" }
+  },
+  "active": true
+}
