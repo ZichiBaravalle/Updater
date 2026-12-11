@@ -1,0 +1,17 @@
+# Runs the updater once. Started by updater.timer, or by hand with: systemctl start updater.service
+# Logs: journalctl -u updater.service
+[Unit]
+Description=Docker Compose updater for the LXC containers
+# needs the network for GitHub, Docker Hub, Workers AI and Slack
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# root is needed for `pct`; User= also sets HOME=/root, where `gh` keeps its login
+User=root
+# Bun loads .env from the working directory, and db.sqlite lives next to index.ts
+WorkingDirectory=/root/Updater
+ExecStart=/usr/local/bin/bun run index.ts
+# a stuck run (e.g. a hanging command in a container) is killed instead of blocking the next ones
+TimeoutStartSec=1h

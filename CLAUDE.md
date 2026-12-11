@@ -27,9 +27,9 @@ run as root on the Proxmox host. Full behavior, config format and env vars: `REA
 
 ## Status / next steps
 
-- Not yet tested end to end on Proxmox.
-- To do: systemd service + timer (set up from the dependency script). The service must run as root with
-  absolute paths (`/usr/local/bin/bun`, absolute working directory) and `gh` authenticated for root (`GH_TOKEN`).
+- Tested on the Proxmox lab (pve-acer, CT 102-104): update, block on release notes, rollback. The "v" tag prefix fix (0.2.1) is not tested there yet.
+- `systemd/updater.service` (oneshot, root, `/root/Updater`, `/usr/local/bin/bun`) + `systemd/updater.timer` (daily):
+  install steps in README. Not yet installed on any host.
 - Release notes are judged by Cloudflare Workers AI (`aiVerdict`, REST API + JSON mode), free tier: keep calls rare
   (regex first, answers cached per release in the `decisions` table). Gemini was dropped: its free tier is not available for the project.
 

@@ -8,7 +8,7 @@ one release at a time, only when the release notes say the update is safe. If th
 not start or fails the health check, it rolls back the compose file and the database.
 Everything that needs a human goes to Slack.
 
-> Status: first prototype. Not yet tested end to end on Proxmox; the systemd timer is still to be added.
+> Status: first prototype. Tested on a Proxmox lab (update, block on release notes, rollback); not yet in production.
 
 ## How it works
 
@@ -111,8 +111,36 @@ an invalid config is reported to Slack and the container is skipped.
 bun run index.ts
 ```
 
-Run it as root on the Proxmox host. Each run checks all containers once and exits; periodic runs
-will be handled by a systemd timer (to do).
+Run it as root on the Proxmox host. Each run checks all containers once and exits.
+
+### Run periodically with systemd
+
+`systemd/updater.service` runs the updater once (as root, from `/root/Updater`); `systemd/updater.timer`
+starts it every day at 00:00 plus a random delay up to 15 minutes, and once at boot if a run was missed.
+A new run never starts while the previous one is still going. If the updater is not in `/root/Updater`,
+change `WorkingDirectory=` in the service first.
+
+```bash
+cp systemd/updater.service systemd/updater.timer /etc/systemd/system/
+```
+
+```bash
+systemctl daemon-reload && systemctl enable --now updater.timer
+```
+
+Useful commands:
+
+```bash
+systemctl list-timers updater.timer
+```
+
+```bash
+systemctl start updater.service
+```
+
+```bash
+journalctl -u updater.service -n 100
+```
 
 Check the release-notes analysis with fake notes (real Workers AI calls, no Slack or Proxmox needed):
 

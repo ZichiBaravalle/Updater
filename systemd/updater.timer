@@ -1,0 +1,17 @@
+# Starts updater.service periodically. Install: see README ("Run periodically with systemd")
+# Next runs: systemctl list-timers updater.timer
+[Unit]
+Description=Run the Docker Compose updater every day
+
+[Timer]
+# every day at 00:00 (host time) ...
+OnCalendar=daily
+# ... plus a random delay up to 15 minutes, so it does not always hit the APIs at the same second
+RandomizedDelaySec=15m
+# if the host was off at the scheduled time, run once at boot
+Persistent=true
+# a new run never starts while the previous one is still active (oneshot service)
+Unit=updater.service
+
+[Install]
+WantedBy=timers.target
