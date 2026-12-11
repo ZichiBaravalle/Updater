@@ -554,6 +554,12 @@ async function updateContainer(ID: string, name: string) {
   let currentTag = runningTag;
 
   for (const { tagName: newTag } of releases) {
+    // Docker tag of the release, in the same style as the running one: some projects tag GitHub
+    // releases "v12.7.0" but publish the image as "12.7.0" (e.g. Directus)
+    const imageTag = runningTag.startsWith("v")
+      ? newTag
+      : newTag.replace(/^v/, "");
+
     const release = ReleaseSchema.parse(
       await $`gh release view --json=body,name,url --repo ${config.repo.name} ${newTag}`
         .quiet()
@@ -565,7 +571,7 @@ async function updateContainer(ID: string, name: string) {
       (
         await execOnContainers(
           ID,
-          `docker manifest inspect ${imageName}:${newTag} > /dev/null 2>&1`,
+          `docker manifest inspect ${imageName}:${imageTag} > /dev/null 2>&1`,
         ).nothrow()
       ).exitCode === 0;
     if (!imageReady) break;
@@ -597,7 +603,7 @@ async function updateContainer(ID: string, name: string) {
     // 6. New docker-compose.yml: only the image tag changes, comments and formatting stay
     const newComposeFile = composeFile.replaceAll(
       `${imageName}:${currentTag}`,
-      `${imageName}:${newTag}`,
+      `${imageName}:${imageTag}`,
     );
     await execOnContainers(
       ID,
@@ -632,11 +638,12 @@ async function updateContainer(ID: string, name: string) {
     }
 
     composeFile = newComposeFile;
-    currentTag = newTag;
+    currentTag = imageTag;
   }
 
   if (currentTag !== runningTag) {
-    const latest = currentTag === releases.at(-1)?.tagName;
+    const lastRelease = releases.at(-1)?.tagName;
+    const latest = !!lastRelease && semver.order(currentTag, lastRelease) === 0;
     const text = `Container ${ID}, name ${name}: ${config.repo.name} updated from ${runningTag} to ${currentTag}${latest ? " (latest release)" : ""}.`;
     console.log(text);
     await sendSlackMessage(text);

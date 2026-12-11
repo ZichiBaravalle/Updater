@@ -21,6 +21,7 @@ For each running LXC container (`pct list`):
    sorted oldest first. Every intermediate release is checked, none is skipped.
 4. For each release, in order:
    - **image ready?** `docker manifest inspect` on Docker Hub; if the image is not there yet (CI still running) it stops and retries at the next run;
+     the image tag follows the style of the running one (`v12.7.0` release → `12.7.0` image if the running tag has no leading `v`);
    - **release notes**: a regex looks for breaking changes / manual steps; if it finds nothing, a Cloudflare Workers AI
      model (`llama-3.3-70b-instruct-fp8-fast`, JSON mode) decides. Empty or very long notes, API errors and invalid
      answers count as unsafe. Unsafe → Slack message with the reason, and stop. Each answer is cached per release in `db.sqlite`;
