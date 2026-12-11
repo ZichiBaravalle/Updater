@@ -1,0 +1,133 @@
+# updater (v0.1)
+
+Automatic updater for Docker Compose apps running inside Proxmox LXC containers.
+
+It runs on the Proxmox host, finds every running LXC container that has an updater config file,
+compares the image tag in use with the GitHub releases of the project and updates the container
+one release at a time, only when the release notes say the update is safe. If the new version does
+not start or fails the health check, it rolls back the compose file and the database.
+Everything that needs a human goes to Slack.
+
+> Status: first prototype. Not yet tested end to end on Proxmox; the systemd timer is still to be added.
+
+## How it works
+
+For each running LXC container (`pct list`):
+
+1. **Config**: reads `CONFIG_FILE` inside the container and validates it with Zod. `active: false` skips the container.
+2. **Current version**: tag of the image running for the configured service (`docker compose images <service>`).
+   It must be a stable semver tag (`1.4.2` or `v1.4.2`, not `latest`) and match the tag in `docker-compose.yml`.
+3. **New releases**: `gh release list` for the configured repo, without drafts, prereleases and non-semver tags,
+   sorted oldest first. Every intermediate release is checked, none is skipped.
+4. For each release, in order:
+   - **image ready?** `docker manifest inspect` on Docker Hub; if the image is not there yet (CI still running) it stops and retries at the next run;
+   - **release notes**: a regex looks for breaking changes / manual steps; if it finds nothing, Gemini decides
+     (`unsafe` if P(unsafe) ≥ 0.2, or if notes are empty or the API fails). Unsafe → Slack message and stop;
+   - **backup**: SQLite database with `.backup` (if `db.needsDump`, installing `sqlite3` with apt if missing) and `docker-compose.yml.bak`;
+   - **update**: changes only the image tag in `docker-compose.yml` (comments and formatting stay), validates it with `docker compose config -q`, runs `docker compose up -d`;
+   - **health check**: `curl` on the health endpoint from inside the container, 5 attempts;
+   - **rollback** if `up -d` or the health check fails: stops the service, restores compose file and database, restarts, notifies Slack.
+5. At the end, a Slack message with the versions it updated from and to.
+
+An error in one container (invalid config, failed command…) is reported to Slack and does not stop the others.
+
+## Requirements
+
+**Proxmox host** (the updater runs here, as root, because it needs `pct`):
+
+- `curl`, `unzip`, `gh` (authenticated), `bun`: installed by `scripts/check_dependencies_root.sh`
+
+**Each managed LXC container**:
+
+- Docker with the Compose plugin, `curl`
+- the compose project in the home directory of root, in a file named `docker-compose.yml`
+- the app image on **Docker Hub** (no other registries), pinned to a semver tag
+- a health endpoint reachable on `localhost` from the container
+- the config file at the path set in `CONFIG_FILE`
+- with a SQLite database: Debian/Ubuntu (`sqlite3` is installed automatically with apt if missing)
+
+## Setup
+
+On the Proxmox host, as root:
+
+```bash
+bash scripts/check_dependencies_root.sh
+```
+
+```bash
+bun install --frozen-lockfile
+```
+
+```bash
+cp .env.example .env
+```
+
+Then fill in `.env`:
+
+| Variable | Description |
+| --- | --- |
+| `NODE_ENV` | `development` enables Slack client debug logs |
+| `API_KEY_GEMINI` | Gemini API key, used to judge the release notes |
+| `SLACK_TOKEN` | Slack bot token |
+| `SLACK_CHANNEL` | Slack channel for the notifications |
+| `CONFIG_FILE` | absolute path of the config file **inside the containers**, e.g. `/etc/updater/config.json` |
+
+`gh` must be authenticated for root: either `gh auth login` (the dependency script asks for it) or a
+`GH_TOKEN` environment variable.
+
+## Container config
+
+Example of `CONFIG_FILE` inside a container:
+
+```json
+{
+  "active": true,
+  "repo": {
+    "name": "owner/app",
+    "health": { "port": 3000, "path": "/health" },
+    "compose": { "service_name": "app" },
+    "db": { "type": "sqlite", "needsDump": true, "file": "/root/data/app.sqlite" }
+  }
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `active` | `false` = the updater skips the container |
+| `repo.name` | GitHub repository `owner/name` whose releases are followed |
+| `repo.health.port` / `path` | health endpoint of the app, called as `http://localhost:<port><path>` inside the container |
+| `repo.compose.service_name` | service in `docker-compose.yml` that runs the app |
+| `repo.db` (optional) | SQLite database to back up before each update and restore on rollback; `file` is an absolute path inside the LXC container |
+
+Values that end up in shell commands (paths, service name, health path) only accept safe characters:
+an invalid config is reported to Slack and the container is skipped.
+
+## Run
+
+```bash
+bun run index.ts
+```
+
+Run it as root on the Proxmox host. Each run checks all containers once and exits; periodic runs
+will be handled by a systemd timer (to do).
+
+Type check:
+
+```bash
+bun check
+```
+
+## Slack notifications
+
+- **Errors** go through `sendError` and are sent **once** per pair (tag, container), remembered in `db.sqlite`
+  next to `index.ts`. To get a message again, delete its row from the `errors` table.
+- Errors without a release tag (missing config, `latest` tag, invalid compose…) share the key `unknown`:
+  only the first one per container is sent.
+- **Successful updates** are always sent.
+
+## Known limitations (v0.1)
+
+- LXC containers only (no QEMU VMs), one compose service per container config.
+- Docker Hub only: image names with a registry host or port are not supported.
+- A release blocked by the notes calls Gemini again at every run until someone updates by hand.
+- `db.sqlite` holds the notification state: keep it between runs.
