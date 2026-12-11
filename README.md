@@ -21,8 +21,9 @@ For each running LXC container (`pct list`):
    sorted oldest first. Every intermediate release is checked, none is skipped.
 4. For each release, in order:
    - **image ready?** `docker manifest inspect` on Docker Hub; if the image is not there yet (CI still running) it stops and retries at the next run;
-   - **release notes**: a regex looks for breaking changes / manual steps; if it finds nothing, Gemini decides
-     (`unsafe` if P(unsafe) ≥ 0.2, or if notes are empty or the API fails). Unsafe → Slack message and stop;
+   - **release notes**: a regex looks for breaking changes / manual steps; if it finds nothing, a Cloudflare Workers AI
+     model (`llama-3.3-70b-instruct-fp8-fast`, JSON mode) decides. Empty or very long notes, API errors and invalid
+     answers count as unsafe. Unsafe → Slack message with the reason, and stop. Each answer is cached per release in `db.sqlite`;
    - **backup**: SQLite database with `.backup` (if `db.needsDump`, installing `sqlite3` with apt if missing) and `docker-compose.yml.bak`;
    - **update**: changes only the image tag in `docker-compose.yml` (comments and formatting stay), validates it with `docker compose config -q`, runs `docker compose up -d`;
    - **health check**: `curl` on the health endpoint from inside the container, 5 attempts;
@@ -67,7 +68,8 @@ Then fill in `.env`:
 | Variable | Description |
 | --- | --- |
 | `NODE_ENV` | `development` enables Slack client debug logs |
-| `API_KEY_GEMINI` | Gemini API key, used to judge the release notes |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID (32 hex characters) that runs the Workers AI model |
+| `CLOUDFLARE_AI_TOKEN` | Cloudflare API token with the `Workers AI - Read` and `Workers AI - Edit` permissions |
 | `SLACK_TOKEN` | Slack bot token |
 | `SLACK_CHANNEL` | Slack channel for the notifications |
 | `CONFIG_FILE` | absolute path of the config file **inside the containers**, e.g. `/etc/updater/config.json` |
@@ -111,6 +113,12 @@ bun run index.ts
 Run it as root on the Proxmox host. Each run checks all containers once and exits; periodic runs
 will be handled by a systemd timer (to do).
 
+Check the release-notes analysis with fake notes (real Workers AI calls, no Slack or Proxmox needed):
+
+```bash
+bun scripts/test-ai.ts
+```
+
 Type check:
 
 ```bash
@@ -125,9 +133,15 @@ bun check
   only the first one per container is sent.
 - **Successful updates** are always sent.
 
+## AI usage
+
+Workers AI is free up to 10,000 neurons per day (reset at 00:00 UTC); one call with average release notes
+uses roughly 100-150 neurons. The model is called only when the regex finds nothing, and at most once per
+release thanks to the `decisions` table in `db.sqlite`. To ask again for a release, delete its row there.
+
 ## Known limitations (v0.1)
 
 - LXC containers only (no QEMU VMs), one compose service per container config.
 - Docker Hub only: image names with a registry host or port are not supported.
-- A release blocked by the notes calls Gemini again at every run until someone updates by hand.
-- `db.sqlite` holds the notification state: keep it between runs.
+- The AI answer is a yes/no with a reason, not a calibrated probability: when in doubt it is told to answer unsafe.
+- `db.sqlite` holds the notification state and the AI answers: keep it between runs.

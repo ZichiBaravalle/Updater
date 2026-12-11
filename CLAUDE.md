@@ -8,7 +8,8 @@ run as root on the Proxmox host. Full behavior, config format and env vars: `REA
 - `index.ts`: the whole updater (Zod schemas → release-notes analysis → helpers → `updateContainer` → main loop)
 - `scripts/check_dependencies_root.sh`: installs host dependencies when running as root (Proxmox has no `sudo`)
 - `scripts/check_dependencies_normal_user.sh`: old version for a sudo user, kept for reference
-- `db.sqlite` (created at runtime next to `index.ts`): which errors were already sent to Slack
+- `scripts/test-ai.ts`: runs `breakingMatch` + `aiVerdict` on fake release notes (real Workers AI calls); `index.ts` runs its main loop only when executed directly
+- `db.sqlite` (created at runtime next to `index.ts`): errors already sent to Slack (`errors`) and AI answers per release (`decisions`)
 
 ## Rules
 
@@ -21,7 +22,7 @@ run as root on the Proxmox host. Full behavior, config format and env vars: `REA
   Use `.nothrow()` and read `exitCode` where the failure is handled (e.g. `docker compose up -d` → rollback).
 - Before the compose file is replaced, errors may throw (production untouched); after it, they must be handled with a rollback.
 - Tags are compared with `Bun.semver`, never as strings, and filtered with `isUpdatableTag` first (`semver.order` throws on non-semver).
-- `pct`, `docker` and the containers exist only on Proxmox: locally you can only run `bun check` and test pure logic.
+- `pct`, `docker` and the containers exist only on Proxmox: locally you can only run `bun check`, `bun scripts/test-ai.ts` and test pure logic.
 - Never touch `.env`: show the line to change.
 
 ## Status / next steps
@@ -29,7 +30,8 @@ run as root on the Proxmox host. Full behavior, config format and env vars: `REA
 - Not yet tested end to end on Proxmox.
 - To do: systemd service + timer (set up from the dependency script). The service must run as root with
   absolute paths (`/usr/local/bin/bun`, absolute working directory) and `gh` authenticated for root (`GH_TOKEN`).
-- Known: a release blocked by the notes calls Gemini again at every run (check `db.sqlite` before calling Gemini to avoid it).
+- Release notes are judged by Cloudflare Workers AI (`aiVerdict`, REST API + JSON mode), free tier: keep calls rare
+  (regex first, answers cached per release in the `decisions` table). Gemini was dropped: its free tier is not available for the project.
 
 ---
 
