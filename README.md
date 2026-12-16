@@ -169,6 +169,9 @@ Workers AI is free up to 10,000 neurons per day (reset at 00:00 UTC); one call w
 uses roughly 100-150 neurons. The model is called only when the regex finds nothing, and at most once per
 release thanks to the `decisions` table in `db.sqlite`. To ask again for a release, delete its row there.
 
+If the daily limit is reached (Workers AI answers HTTP 429 with error code 3036), the container is not updated
+and a Slack message is sent at every run (no dedupe) until the limit resets. Code 3040 (out of capacity) is retried.
+
 ## Known limitations
 
 - LXC containers only (no QEMU VMs), one compose service per container config.

@@ -33,7 +33,7 @@ run as root on the Proxmox host. Full behavior, config format and env vars: `REA
 - `systemd/updater.service` (oneshot, root, `/root/Updater`, `/usr/local/bin/bun`) + `systemd/updater.timer` (daily):
   installed by `scripts/setup_systemd.sh`. Installed on the lab (pve-acer), timer enabled: it runs every night on the test containers.
 - Release notes are judged by Cloudflare Workers AI (`aiVerdict`, REST API + JSON mode), free tier: keep calls rare
-  (regex first, answers cached per release in the `decisions` table). Gemini was dropped: its free tier is not available for the project.
+  (regex first, answers cached per release in the `decisions` table; daily limit = 429 code 3036 → `hitLimit`, stop that container). Gemini was dropped: its free tier is not available for the project.
 
 ---
 

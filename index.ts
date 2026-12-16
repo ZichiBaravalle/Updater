@@ -197,7 +197,8 @@ const AI_ANSWER_JSON_SCHEMA = {
   required: ["unsafe", "reason"],
 };
 const AiAnswerSchema = z.object({ unsafe: z.boolean(), reason: z.string() });
-type Verdict = z.infer<typeof AiAnswerSchema>;
+// hitLimit is set by aiVerdict only, never taken from the model answer
+type Verdict = z.infer<typeof AiAnswerSchema> & { hitLimit?: boolean };
 
 // HTTP statuses of the Workers AI API worth retrying
 const RETRYABLE = new Set([408, 429, 500, 502, 503, 504]);
@@ -323,6 +324,19 @@ export async function aiVerdict(
     }
 
     if (RETRYABLE.has(res.status)) {
+      if (res.status === 429) {
+        const code = await res
+          .json()
+          .then((b: any) => b?.errors?.[0]?.code)
+          .catch(() => undefined);
+        if (code === 3036)
+          return {
+            unsafe: true,
+            reason: "Workers AI daily neuron limit reached",
+            hitLimit: true,
+          };
+      }
+
       console.warn(
         `Workers AI answered ${res.status} (attempt ${attempt}), retrying`,
       );
@@ -358,7 +372,10 @@ export async function aiVerdict(
     return parsed.data;
   }
 
-  return { unsafe: true, reason: "Workers AI did not answer after 5 attempts" };
+  return {
+    unsafe: true,
+    reason: "Workers AI did not answer after 5 attempts",
+  };
 }
 
 async function sendSlackMessage(text: string) {
@@ -372,18 +389,24 @@ async function sendSlackMessage(text: string) {
 // Sends an error to Slack only the first time it happens for the pair (tag, container).
 // ponytail: "unknown" groups all tag-less errors of a container, so only the first of them is sent.
 async function sendError(text: string, ID: string, tag: string) {
-  const res = DB.prepare(
-    `SELECT 1 FROM errors WHERE tag = ? AND container_id = ?`,
-  ).get(tag, ID);
+  const date = new Date().toISOString();
 
-  if (!res) {
-    const date = new Date().toISOString();
-    DB.prepare(`INSERT INTO errors (tag, container_id) VALUES (?, ?)`).run(
-      tag,
-      ID,
-    );
+  if (tag === "noTag") {
     console.error(date, text);
     await sendSlackMessage(text);
+  } else {
+    const res = DB.prepare(
+      `SELECT 1 FROM errors WHERE tag = ? AND container_id = ?`,
+    ).get(tag, ID);
+
+    if (!res) {
+      DB.prepare(`INSERT INTO errors (tag, container_id) VALUES (?, ?)`).run(
+        tag,
+        ID,
+      );
+      console.error(date, text);
+      await sendSlackMessage(text);
+    }
   }
 }
 
@@ -581,7 +604,14 @@ async function updateContainer(ID: string, name: string) {
     const verdict: Verdict = match
       ? { unsafe: true, reason: `the notes contain "${match.trim()}"` }
       : await aiVerdict(config.repo.name, newTag, release.body);
-    if (verdict.unsafe) {
+    if (verdict.hitLimit) {
+      await sendError(
+        `Workers AI daily limit reached while checking release ${release.name} (${newTag}) for repo ${config.repo.name} in ${where}. Please wait until the next run or check the release notes manually: ${release.url}`,
+        ID,
+        "noTag",
+      );
+      break;
+    } else if (verdict.unsafe) {
       await sendError(
         `Release ${release.name} (${newTag}) for repo ${config.repo.name} in ${where} needs attention: ${verdict.reason}. Please review the release notes: ${release.url}`,
         ID,
